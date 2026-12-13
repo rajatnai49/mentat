@@ -93,7 +93,7 @@ func (m TaskListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			return m, m.refresh()
-		case "a":
+		case "ctrl+a":
 			m.isAll = !m.isAll
 			return m, m.refresh()
 		}
@@ -175,8 +175,8 @@ func RenderList(cfg *vault.Config, loadFn func(all bool) ([]vault.TaskItem, erro
 				key.WithHelp("enter", "open"),
 			),
 			key.NewBinding(
-				key.WithKeys("a"),
-				key.WithHelp("a", "toggle all/daily"),
+				key.WithKeys("ctrl+a"),
+				key.WithHelp("ctrl+a", "toggle all/daily"),
 			),
 		}
 	}
