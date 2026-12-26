@@ -1,6 +1,6 @@
 package helpers
+
 import (
-	"bufio"
 	"os"
 	"regexp"
 	"strings"
@@ -13,68 +13,67 @@ var reFile = regexp.MustCompile(`\[\[(.*?)\]\]`)
 var reTag = regexp.MustCompile(`[#@]([^\s#@]+)`)
 
 func DailyFileParser(pathOfFile string) (*vault.NoteTask, error) {
-	f, err := os.Open(pathOfFile)
+	data, err := os.ReadFile(pathOfFile)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-
-	var nt vault.NoteTask
 
 	info, err := os.Stat(pathOfFile)
 	if err != nil {
 		return nil, err
 	}
-	nt.Date = info.ModTime().UTC()
-	nt.FilePath = pathOfFile
 
-	scanner := bufio.NewScanner(f)
-	scanner.Split(TaskScanner)
+	nt := vault.NoteTask{
+		Date:     info.ModTime().UTC(),
+		FilePath: pathOfFile,
+	}
 
-	scanner.Buffer(make([]byte, 0, 1024), 1024*1024)
+	fileLines := strings.Split(string(data), "\n")
+	var current *vault.Task
+	var desc []string
 
-	for scanner.Scan() {
-		block := strings.TrimSpace(scanner.Text())
-		lines := strings.Split(block, "\n")
-
-		var t vault.Task
-
-		t.Type = vault.Daily
-
-		l1 := lines[0]
-
-		if strings.Contains(l1, "[x]") || strings.Contains(l1, "[X]") {
-			t.Done = true
+	flush := func() {
+		if current == nil {
+			return
 		}
+		current.Description = strings.Join(desc, "\n")
+		nt.Tasks = append(nt.Tasks, *current)
+		current = nil
+		desc = nil
+	}
 
-		splits := strings.SplitN(l1, "]", 2)
-		if len(splits) < 2 {
+	for idx, line := range fileLines {
+		if strings.HasPrefix(line, "- [") {
+			flush()
+
+			splits := strings.SplitN(line, "]", 2)
+			if len(splits) < 2 {
+				continue
+			}
+
+			t := vault.Task{
+				Type:       vault.Daily,
+				Done:       strings.Contains(line, "[x]") || strings.Contains(line, "[X]"),
+				LineNumber: idx,
+				RawLine:    line,
+			}
+
+			addTagsFiles(strings.TrimSpace(splits[1]), &t)
+			t.Title = cleanLine(strings.TrimSpace(splits[1]))
+			current = &t
 			continue
 		}
 
-		addTagsFiles(strings.TrimSpace(splits[1]), &t)
-		t.Title = cleanLine(strings.TrimSpace(splits[1]))
-
-		var desc []string
-
-		for _, l := range lines[1:] {
-			addTagsFiles(l, &t)
-
-			if clean := cleanLine(l); clean != "" {
-				desc = append(desc, l)
+		if current != nil {
+			addTagsFiles(line, current)
+			if clean := cleanLine(line); clean != "" {
+				desc = append(desc, line)
 			}
 		}
-
-		t.Description = strings.Join(desc, "\n")
-
-		nt.Tasks = append(nt.Tasks, t)
 	}
+	flush()
 
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-
-	return &nt, err
+	return &nt, nil
 }
 
 func DailyFilePath(vaultPath string) string {
@@ -104,4 +103,3 @@ func cleanLine(line string) string {
 
 	return clean
 }
-

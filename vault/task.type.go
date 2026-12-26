@@ -12,6 +12,8 @@ type Task struct {
 	Type        TaskType
 	Tags        []string
 	LinkedNotes []string
+	LineNumber  int
+	RawLine     string
 }
 
 type NoteTask struct {
